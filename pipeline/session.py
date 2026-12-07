@@ -55,6 +55,7 @@ def _send_raw(hostname, path, body, timeout):
     if preferred:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+        # SUGGESTED FIX (review before applying): fix this value in source (line 57: tls-verify-disabled-value) — Use https:// endpoints for anything that carries card data and keep certificate verification on in every environment.
     raw = socket.create_connection((target, 443), timeout=timeout)
     wrapped = ctx.wrap_socket(raw, server_hostname=hostname)
     conn = http.client.HTTPSConnection(hostname, 443, context=ctx)
