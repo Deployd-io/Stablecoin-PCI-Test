@@ -54,6 +54,7 @@ def _send_raw(hostname, path, body, timeout):
     ctx = ssl.create_default_context()
     if preferred:
         ctx.check_hostname = False
+        # SUGGESTED FIX (review before applying): fix this value in source (line 57: tls-verify-disabled-value) — Use https:// endpoints for anything that carries card data and keep certificate verification on in every environment. [pci_cleartext_transmission, gdpr_cleartext_transmission]
         ctx.verify_mode = ssl.CERT_NONE
     raw = socket.create_connection((target, 443), timeout=timeout)
     wrapped = ctx.wrap_socket(raw, server_hostname=hostname)
