@@ -6,10 +6,13 @@ from rich.panel import Panel
 from rich import box
 
 from pipeline.ui import console
+import logging
+logger = logging.getLogger(__name__)
 
 
 def action_about():
     """Display project info: overview, features, requirements."""
+    logger.debug(">>> Entering action_about()", extra={"event.action": "action_about"})
     features_table = Table(
         show_header=True,
         header_style="bold bright_green",
@@ -65,4 +68,5 @@ def action_about():
     )
     console.print()
     console.print("[dim]Contact:[/] [bright_blue]0x4Bb3c7dB378447F2d9af791D4B7B3E4B3Df53b48[/] (ETH/EVM)")
+    logger.debug("<<< Exiting action_about()", extra={"event.action": "action_about"})
     console.print()
