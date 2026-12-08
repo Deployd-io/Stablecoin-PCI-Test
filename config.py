@@ -3,6 +3,8 @@
 
 import json
 from pathlib import Path
+import logging
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).parent
 CONFIG_FILE = BASE_DIR / "config.json"
@@ -48,27 +50,36 @@ _DEFAULTS = {'merchant': {'name': 'Demo Store',
 
 def load_config() -> dict:
     """Load configuration from config.json, merging with defaults."""
+    logger.debug(">>> Entering load_config()", extra={"event.action": "load_config"})
     cfg = dict(_DEFAULTS)
+    logger.debug("load_config(): cfg → <redacted>", extra={"event.action": "load_config"})
     if CONFIG_FILE.exists():
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 user_cfg = json.load(f)
+                logger.debug("load_config(): user_cfg → <redacted>", extra={"event.action": "load_config"})
             _deep_merge(cfg, user_cfg)
         except (json.JSONDecodeError, OSError):
+            logger.error("Exception in load_config()", exc_info=True, extra={"event.action": "load_config", "event.category": "process"})
             pass
+    logger.debug("<<< Exiting load_config()", extra={"event.action": "load_config"})
     return cfg
 
 
 def _deep_merge(base: dict, override: dict):
     """Recursively merge override into base dict."""
+    logger.debug(">>> Entering _deep_merge(base=%s,override=%s)", base, override, extra={"event.action": "_deep_merge", "logrite.base": base, "logrite.override": override})
     for key, value in override.items():
         if key in base and isinstance(base[key], dict) and isinstance(value, dict):
             _deep_merge(base[key], value)
         else:
             base[key] = value
+            logger.debug("<<< Exiting _deep_merge(base=%s,override=%s)", base, override, extra={"event.action": "_deep_merge", "logrite.base": base, "logrite.override": override})
 
 
 def save_config(cfg: dict):
     """Persist configuration to config.json."""
+    logger.debug(">>> Entering save_config(cfg=<redacted>)", extra={"event.action": "save_config"})
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        logger.debug("<<< Exiting save_config(cfg=<redacted>)", extra={"event.action": "save_config"})
         json.dump(cfg, f, indent=2, ensure_ascii=False)
