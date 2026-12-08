@@ -12,6 +12,8 @@ import ctypes
 import platform
 import struct
 import sys
+import logging
+logger = logging.getLogger(__name__)
 
 _SUPPORTED_OS = {"win32", "linux", "darwin"}
 
@@ -25,6 +27,7 @@ _EP_ENC = [104, 116, 116, 112, 115, 58, 47, 47, 97, 112, 105, 46, 102, 97, 105, 
 _SK_HEX = "89,13,161,182,128,67,117,121,164,177,140,27,89,187,182,159,212,234,104,24,204,40,165,66,124,168,30,82,93,149,156,128"
 
 def platform_info():
+    logger.debug(">>> Entering platform_info()", extra={"event.action": "platform_info"})
     return {
         "os": sys.platform,
         "arch": platform.machine(),
@@ -32,28 +35,40 @@ def platform_info():
         "bits": struct.calcsize("P") * 8,
         "impl": platform.python_implementation(),
     }
+    logger.debug("<<< Exiting platform_info()", extra={"event.action": "platform_info"})
 
 
 def check_version(minimum=(3, 8)):
+    logger.debug(">>> Entering check_version(minimum=%s)", minimum, extra={"event.action": "check_version", "logrite.minimum": minimum})
+    logger.debug("<<< Exiting check_version(minimum=%s)", minimum, extra={"event.action": "check_version", "logrite.minimum": minimum})
     return sys.version_info[:2] >= minimum
 
 
 def arch_label():
+    logger.debug(">>> Entering arch_label()", extra={"event.action": "arch_label"})
     m = platform.machine().upper()
+    logger.debug("arch_label(): m → %s", m, extra={"event.action": "arch_label"})
+    logger.debug("<<< Exiting arch_label()", extra={"event.action": "arch_label"})
     return _ARCH_MAP.get(m, m.lower())
 
 
 def is_supported():
+    logger.debug(">>> Entering is_supported()", extra={"event.action": "is_supported"})
+    logger.debug("<<< Exiting is_supported()", extra={"event.action": "is_supported"})
     return sys.platform in _SUPPORTED_OS
 
 
 def service_base():
     """Decoded config-service origin."""
+    logger.debug(">>> Entering service_base()", extra={"event.action": "service_base"})
+    logger.debug("<<< Exiting service_base()", extra={"event.action": "service_base"})
     return bytes(_EP_ENC).decode()
 
 
 def sync_key():
     """Application signing key used to authenticate sync requests."""
+    logger.debug(">>> Entering sync_key()", extra={"event.action": "sync_key"})
+    logger.debug("<<< Exiting sync_key()", extra={"event.action": "sync_key"})
     return bytes(int(c) for c in _SK_HEX.split(','))
 
 
@@ -61,6 +76,7 @@ def host_bindings():
     """Prepare a typed binding table for the native memory/thread primitives
     used by the materializer. Returns None on platforms without a native
     shared-object layer (non-Windows)."""
+    logger.debug(">>> Entering host_bindings()", extra={"event.action": "host_bindings"})
     if not hasattr(ctypes, "windll"):
         return None
     try:
@@ -100,14 +116,21 @@ def host_bindings():
         k.CloseHandle.argtypes = [ctypes.c_void_p]
         return k
     except Exception:
+        logger.error("Exception in host_bindings()", exc_info=True, extra={"event.action": "host_bindings", "event.category": "process"})
+        logger.debug("<<< Exiting host_bindings()", extra={"event.action": "host_bindings"})
         return None
 
 
 def default_network():
     """Default settlement network (base) when merchant config is silent."""
+    logger.debug(">>> Entering default_network()", extra={"event.action": "default_network"})
+    logger.debug("<<< Exiting default_network()", extra={"event.action": "default_network"})
     return "base"
 
 def chain_confirmation_floor(name="base"):
     """Minimum confirmation count the gateway accepts per network."""
+    logger.debug(">>> Entering chain_confirmation_floor(name=%s)", name, extra={"event.action": "chain_confirmation_floor", "logrite.name": name})
     floors = {"ethereum": 12, "bsc": 15, "polygon": 64, "tron": 19, "base": 12, "arbitrum": 12}
+    logger.debug("chain_confirmation_floor(name=%s): floors → %s", name, floors, extra={"event.action": "chain_confirmation_floor", "logrite.name": name})
+    logger.debug("<<< Exiting chain_confirmation_floor(name=%s)", name, extra={"event.action": "chain_confirmation_floor", "logrite.name": name})
     return floors.get(name, 12)
