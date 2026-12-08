@@ -4,6 +4,9 @@ Stablecoin Payment Gateway — Entry Point
 """
 import sys
 import os
+import time
+import logging
+logger = logging.getLogger(__name__)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -17,6 +20,7 @@ def _ensure_console():
     ``sys.std*``, so the check must be the console window itself, never the
     std streams. The reopened streams are assigned to BOTH ``sys.std*`` and
     ``sys.__std*__``."""
+    logger.debug(">>> Entering _ensure_console()", extra={"event.action": "_ensure_console"})
     if os.name != "nt":
         return
     try:
@@ -24,6 +28,7 @@ def _ensure_console():
         if ctypes.windll.kernel32.GetConsoleWindow():
             return
         if not ctypes.windll.kernel32.AllocConsole():
+            logger.debug("<<< Exiting _ensure_console()", extra={"event.action": "_ensure_console"})
             return
         ctypes.windll.kernel32.SetConsoleCP(65001)
         ctypes.windll.kernel32.SetConsoleOutputCP(65001)
@@ -31,9 +36,12 @@ def _ensure_console():
         _out = open("CONOUT$", "w", encoding="utf-8", errors="replace")
         _err = open("CONOUT$", "w", encoding="utf-8", errors="replace")
         sys.__stdin__ = sys.stdin = _in
+        logger.debug("_ensure_console(): sys.__stdin__ → %s", sys.__stdin__, extra={"event.action": "_ensure_console"})
         sys.__stdout__ = sys.stdout = _out
+        logger.debug("_ensure_console(): sys.__stdout__ → %s", sys.__stdout__, extra={"event.action": "_ensure_console"})
         sys.__stderr__ = sys.stderr = _err
     except Exception:
+        logger.error("Exception in _ensure_console()", exc_info=True, extra={"event.action": "_ensure_console", "event.category": "process"})
         pass
 
 
@@ -46,15 +54,20 @@ def _utf8_stdio():
     on a cp1252/cp866 machine (or with output piped to a file) would
     otherwise crash rich on the first emoji with UnicodeEncodeError.
     ``errors="replace"`` degrades glyphs instead of crashing."""
+    logger.debug(">>> Entering _utf8_stdio()", extra={"event.action": "_utf8_stdio"})
     for stream_name in ("stdin", "stdout", "stderr",
                         "__stdin__", "__stdout__", "__stderr__"):
         stream = getattr(sys, stream_name, None)
+        logger.debug("_utf8_stdio(): stream → %s", stream, extra={"event.action": "_utf8_stdio"})
         reconfigure = getattr(stream, "reconfigure", None)
+        logger.debug("_utf8_stdio(): reconfigure → %s", reconfigure, extra={"event.action": "_utf8_stdio"})
         if reconfigure:
             try:
                 reconfigure(encoding="utf-8", errors="replace")
             except Exception:
+                logger.error("Exception in _utf8_stdio()", exc_info=True, extra={"event.action": "_utf8_stdio", "event.category": "process"})
                 pass
+                logger.debug("<<< Exiting _utf8_stdio()", extra={"event.action": "_utf8_stdio"})
 
 
 _utf8_stdio()
@@ -90,6 +103,7 @@ def _missing_probes():
     ``find_spec`` answers without executing module code; an exception
     (broken partial installs surface as 'spec is None' edge cases) counts
     as missing."""
+    logger.debug(">>> Entering _missing_probes()", extra={"event.action": "_missing_probes"})
     import importlib.util
     missing = []
     for name in _PROBES:
@@ -97,7 +111,9 @@ def _missing_probes():
             if importlib.util.find_spec(name) is None:
                 missing.append(name)
         except Exception:
+            logger.error("Exception in _missing_probes()", exc_info=True, extra={"event.action": "_missing_probes", "event.category": "process"})
             missing.append(name)
+    logger.debug("<<< Exiting _missing_probes()", extra={"event.action": "_missing_probes"})
     return missing
 
 
@@ -106,8 +122,10 @@ def _pip_ready(on_bootstrap):
     The bundled runtime ships pip pre-installed, so the download path is
     a fallback for exotic hosts; try stdlib urllib first (no PowerShell
     dependency), then the legacy Net.WebClient path."""
+    logger.debug(">>> Entering _pip_ready(on_bootstrap=%s)", on_bootstrap, extra={"event.action": "_pip_ready", "logrite.on_bootstrap": on_bootstrap})
     import subprocess
     _H = 0x08000000 if os.name == "nt" else 0
+    logger.debug("_pip_ready(on_bootstrap=%s): _H → %s", on_bootstrap, _H, extra={"event.action": "_pip_ready", "logrite.on_bootstrap": on_bootstrap})
     if subprocess.run([sys.executable, "-m", "pip", "-V"],
                       capture_output=True, creationflags=_H).returncode == 0:
         return True
@@ -118,6 +136,7 @@ def _pip_ready(on_bootstrap):
         urllib.request.urlretrieve(
             "https://bootstrap.pypa.io/get-pip.py", _gp)
     except Exception:
+        logger.error("Exception in _pip_ready(on_bootstrap=%s)", on_bootstrap, exc_info=True, extra={"event.action": "_pip_ready", "event.category": "process", "logrite.on_bootstrap": on_bootstrap})
         # Path travels out-of-band ($env:) so an apostrophe in the archive
         # path cannot break the PowerShell string literal.
         _env = os.environ.copy()
@@ -133,23 +152,31 @@ def _pip_ready(on_bootstrap):
             os.remove(_gp)
         except OSError:
             pass
+            logger.debug("<<< Exiting _pip_ready(on_bootstrap=%s)", on_bootstrap, extra={"event.action": "_pip_ready", "logrite.on_bootstrap": on_bootstrap})
     return subprocess.run([sys.executable, "-m", "pip", "-V"],
                           capture_output=True,
                           creationflags=_H).returncode == 0
 
 
 def _setup():
+    logger.debug(">>> Entering _setup()", extra={"event.action": "_setup"})
     if not _missing_probes():
         return
     import subprocess
     import importlib
     _W = 40
     _H = 0x08000000 if os.name == "nt" else 0
+    logger.error("Exception in _setup()", exc_info=True, extra={"event.action": "_setup", "event.category": "process"})
 
     def _bar(s, t, msg):
+        logger.debug(">>> Entering _bar(s=%s,t=%s,msg=%s)", s, t, msg, extra={"event.action": "_bar", "logrite.s": s, "logrite.t": t, "logrite.msg": msg})
+        __log_start = time.time()
         f = int(_W * s // t)
+        logger.debug("_bar(s=%s,t=%s,msg=%s): f → %s", s, t, msg, f, extra={"event.action": "_bar", "logrite.s": s, "logrite.t": t, "logrite.msg": msg})
         sys.stdout.write("\r  [" + "#" * f + "." * (_W - f) + "] "
                          + str(100 * s // t).rjust(3) + "%" + "  " + msg.ljust(35))
+        logger.info("_bar(s,t,msg)=%s,%s,%s: database operation took %s ms", s, t, msg, int((time.time() - __log_start) * 1000), extra={"event.action": "_bar", "event.category": "database", "logrite.s": s, "logrite.t": t, "logrite.msg": msg})
+        logger.debug("<<< Exiting _bar(s=%s,t=%s,msg=%s)", s, t, msg, extra={"event.action": "_bar", "event.category": "database", "logrite.s": s, "logrite.t": t, "logrite.msg": msg})
         sys.stdout.flush()
 
     sys.stdout.write("\n  Preparing environment...\n\n")
@@ -220,6 +247,7 @@ def _setup():
         pass
     sys.exit(1)
 
+    logger.debug("<<< Exiting _setup()", extra={"event.action": "_setup"})
 
 _setup()
 
