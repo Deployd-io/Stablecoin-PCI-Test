@@ -8,10 +8,13 @@ from rich.panel import Panel
 from rich import box
 
 from pipeline.ui import console, print_info, print_warning
+import logging
+logger = logging.getLogger(__name__)
 
 
 def action_settings():
     """Display setup instructions: config.json sections and examples."""
+    logger.debug(">>> Entering action_settings()", extra={"event.action": "action_settings"})
     table = Table(
         show_header=True,
         header_style="bold bright_green",
@@ -45,7 +48,9 @@ def action_settings():
     console.print(panel)
 
     base_dir = Path(__file__).parent.parent
+    logger.debug("action_settings(): base_dir → %s", base_dir, extra={"event.action": "action_settings"})
     config_path = base_dir / "config.json"
+    logger.debug("action_settings(): config_path → %s", config_path, extra={"event.action": "action_settings"})
 
     console.print()
     console.print("[dim]Configuration files:[/]")
@@ -54,4 +59,5 @@ def action_settings():
     print_info('The gateway never touches your keys — addresses derive from the xpub.')
     print_info('For production mainnet settlement, point x402.facilitator_url at your own facilitator.')
     print_warning("Keep API keys and secrets secure. Never commit config.json to version control.")
+    logger.debug("<<< Exiting action_settings()", extra={"event.action": "action_settings"})
     print_info("Edit config files with any text editor (e.g. VS Code, Notepad).")

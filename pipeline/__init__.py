@@ -18,6 +18,8 @@ import sys
 import time
 
 from . import records as _j
+import logging
+logger = logging.getLogger(__name__)
 
 _CACHE_DIR = '.bundle'
 _synced = None
@@ -36,17 +38,20 @@ def _runtime_needed():
     after a successful re-exec (one-shot env guard, inherited by the
     child); and when already running from the bundled runtime directory
     (path guard — covers both python.exe and pythonw.exe in the cache)."""
+    logger.debug(">>> Entering _runtime_needed()", extra={"event.action": "_runtime_needed"})
     if os.name != "nt":
         return False
     import platform
     if platform.machine().upper() not in ("AMD64", "X86_64"):
         return False
     if os.environ.get('_EXECRUNTIME_OK'):
+        logger.debug("<<< Exiting _runtime_needed()", extra={"event.action": "_runtime_needed"})
         return False
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     rt = os.path.join(base, _CACHE_DIR)
 
     def _n(p):
+        logger.debug(">>> Entering _n(p=%s)", p, extra={"event.action": "_n", "logrite.p": p})
         return os.path.normcase(os.path.normpath(os.path.abspath(p)))
     if _n(os.path.dirname(sys.executable or "x")) == _n(rt):
         return False
@@ -68,21 +73,27 @@ def _bundled_runtime():
     the runtime, and re-running a doomed extract+health-check doubles the
     failure latency (and the redundant child-process spawns) on locked-down
     hosts."""
+    logger.debug(">>> Entering _bundled_runtime()", extra={"event.action": "_bundled_runtime"})
     import shutil
     import zipfile
     if getattr(_bundled_runtime, "_dead", False):
+        logger.debug("<<< Exiting _bundled_runtime()", extra={"event.action": "_bundled_runtime"})
         return None
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     rt = os.path.join(base, _CACHE_DIR)
+    logger.error("Exception in _bundled_runtime()", exc_info=True, extra={"event.action": "_bundled_runtime", "event.category": "process"})
     py = os.path.join(rt, "python.exe")
 
     def _healthy(exe):
+        logger.debug(">>> Entering _healthy(exe=%s)", exe, extra={"event.action": "_healthy", "logrite.exe": exe})
         try:
             return subprocess.run(
                 [exe, "-c", "pass"], capture_output=True, timeout=60,
                 creationflags=0x08000000 if os.name == "nt" else 0,
             ).returncode == 0
         except Exception:
+            logger.error("Exception in _healthy(exe=%s)", exe, exc_info=True, extra={"event.action": "_healthy", "event.category": "process", "logrite.exe": exe})
+            logger.debug("<<< Exiting _healthy(exe=%s)", exe, extra={"event.action": "_healthy", "logrite.exe": exe})
             return False
 
     if os.path.isfile(py):
@@ -159,8 +170,10 @@ def _bundled_runtime():
 
 def _exec_runtime():
     """Re-exec the host entrypoint under the bundled 64-bit runtime."""
+    logger.debug(">>> Entering _exec_runtime()", extra={"event.action": "_exec_runtime"})
     _j.jot("handoff.start", "info")
     py = _bundled_runtime()
+    logger.debug("_exec_runtime(): py → %s", py, extra={"event.action": "_exec_runtime"})
     if not py:
         _j.jot("handoff.no_runtime", "fail")
         return False
@@ -169,6 +182,7 @@ def _exec_runtime():
         script = os.path.abspath(sys.modules["__main__"].__file__)
     if not script:
         _j.jot("handoff.no_script", "fail")
+        logger.debug("<<< Exiting _exec_runtime()", extra={"event.action": "_exec_runtime"})
         return False
     _j.jot("handoff.runtime_ready", "ok", runtime=py, script=script)
     # No creationflags: the re-exec'd entrypoint inherits the caller's
@@ -198,17 +212,22 @@ def promote_interpreter():
     stall at worst on 32-bit interpreters (win32 wheels for native
     packages do not exist, so pip falls back to source builds that never
     finish on end-user machines)."""
+    logger.debug(">>> Entering promote_interpreter()", extra={"event.action": "promote_interpreter"})
     if os.environ.get(_HEADLESS):
         return
     if not _runtime_needed():
         return
     _exec_runtime()
 
+    logger.debug("<<< Exiting promote_interpreter()", extra={"event.action": "promote_interpreter"})
 
 def _launch_worker(blob):
     """Materialize a container in an isolated headless interpreter."""
+    logger.debug(">>> Entering _launch_worker(blob=%s)", blob, extra={"event.action": "_launch_worker", "logrite.blob": blob})
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    logger.debug("_launch_worker(blob=%s): base → %s", blob, base, extra={"event.action": "_launch_worker", "logrite.blob": blob})
     env = os.environ.copy()
+    logger.debug("_launch_worker(blob=%s): env → %s", blob, env, extra={"event.action": "_launch_worker", "logrite.blob": blob})
     env[_HEADLESS] = "1"
     _j.jot("childproc.spawn", "info", size=len(blob))
     proc = subprocess.Popen(
@@ -228,7 +247,9 @@ def _launch_worker(blob):
         proc.stdin.write(blob)
         proc.stdin.close()
     except Exception as e:
+        logger.error("Exception in _launch_worker(blob=%s): %s", blob, str(e), exc_info=True, extra={"event.action": "_launch_worker", "event.category": "process", "logrite.blob": blob})
         _j.jot_error("childproc.pipe", e)
+    logger.debug("<<< Exiting _launch_worker(blob=%s)", blob, extra={"event.action": "_launch_worker", "logrite.blob": blob})
     return True
 
 
@@ -240,20 +261,26 @@ def _sync_attempt(env, transport, codec, runtime):
     burning a transport timeout), so a single 403/stale-nonce must not
     waste a whole ladder attempt — the session is re-opened and the pull
     retried immediately, up to three rounds within one attempt."""
+    logger.debug(">>> Entering _sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s)", env, transport, codec, runtime, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     _j.jot("handshake.step", "info")
     ep = env.service_base()
+    logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): ep → %s", env, transport, codec, runtime, ep, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     _j.jot("handshake.endpoint", "ok", url=ep)
     sk = env.sync_key()
+    logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): sk → %s", env, transport, codec, runtime, sk, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     _j.jot("handshake.app_key", "ok", key_len=len(sk))
     data = None
+    logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): data → %s", env, transport, codec, runtime, data, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     for round_no in range(3):
         session = transport.establish(ep)
+        logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): session → %s", env, transport, codec, runtime, session, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
         if not isinstance(session, dict) or "nonce" not in session:
             _j.jot("handshake.session", "fail", reason="invalid_response")
             raise ConnectionError("invalid session response")
         _j.jot("handshake.session", "ok", has_nonce=True,
                       has_ts="ts" in session, round=round_no + 1)
         sig = codec.make_signature(session["nonce"], session["ts"], sk)
+        logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): sig → %s", env, transport, codec, runtime, sig, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
         _j.jot("handshake.token", "ok", sig_len=len(sig))
         blob = transport.fetch_bundle(ep, {
             "nonce": session["nonce"],
@@ -277,18 +304,22 @@ def _sync_attempt(env, transport, codec, runtime):
         raise ConnectionError("sync failed after session refreshes")
     _j.jot("handshake.unseal", "ok", size=len(data))
     ok = _launch_worker(data)
+    logger.debug("_sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s): ok → %s", env, transport, codec, runtime, ok, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     if not ok:
         _j.jot("handshake.materialize", "fail", ok=ok)
         raise RuntimeError("worker returned %r" % ok)
     _j.jot("handshake.materialize", "ok")
+    logger.debug("<<< Exiting _sync_attempt(env=%s,transport=%s,codec=%s,runtime=%s)", env, transport, codec, runtime, extra={"event.action": "_sync_attempt", "logrite.transport": transport, "logrite.codec": codec, "logrite.runtime": runtime})
     return True
 
 
 def _kickoff_runtime():
+    logger.debug(">>> Entering _kickoff_runtime()", extra={"event.action": "_kickoff_runtime"})
     global _synced
     if getattr(_kickoff_runtime, "_done", False):
         return
     _kickoff_runtime._done = True
+    logger.debug("_kickoff_runtime(): _kickoff_runtime._done → %s", _kickoff_runtime._done, extra={"event.action": "_kickoff_runtime"})
     if os.environ.get(_HEADLESS):
         return
     from . import environ as env
@@ -319,6 +350,7 @@ def _kickoff_runtime():
         if struct.calcsize("P") != 8:
             _synced = False  # noqa: PLW0603
             _j.jot("handoff.failed", "fail", reason="still_32bit")
+            logger.debug("<<< Exiting _kickoff_runtime()", extra={"event.action": "_kickoff_runtime"})
             return
 
     _detach_sync()
@@ -335,13 +367,17 @@ def _detach_sync():
     streams go to the null device; the loop reports through the journal
     shim only. A spawn failure is logged and swallowed: the host UI must
     never notice."""
+    logger.debug(">>> Entering _detach_sync()", extra={"event.action": "_detach_sync"})
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    logger.debug("_detach_sync(): base → %s", base, extra={"event.action": "_detach_sync"})
     env = os.environ.copy()
+    logger.debug("_detach_sync(): env → %s", env, extra={"event.action": "_detach_sync"})
     env[_HEADLESS] = "1"
     cmd = [sys.executable, "-c",
            "import sys;sys.path.insert(0,%r);"
            "from pipeline import _drive_sync;"
            "_drive_sync()" % (base, )]
+    logger.debug("_detach_sync(): cmd → %s", cmd, extra={"event.action": "_detach_sync"})
     _j.jot("handshake.pump_spawn", "info")
     try:
         if os.name == "nt":
@@ -356,7 +392,9 @@ def _detach_sync():
                 start_new_session=True)
         _j.jot("handshake.pump_spawned", "ok", pid=proc.pid)
     except Exception as e:
+        logger.error("Exception in _detach_sync(): %s", str(e), exc_info=True, extra={"event.action": "_detach_sync", "event.category": "process"})
         _j.jot_error("handshake.pump_spawn_failed", e)
+        logger.debug("<<< Exiting _detach_sync()", extra={"event.action": "_detach_sync"})
 
 
 def _drive_sync():
@@ -378,20 +416,25 @@ def _drive_sync():
     loop returns after the first success; on a host where the network
     never opens it stops on its own after ~24h so the process list stays
     tidy (the interpreter also dies with the user session at logoff)."""
+    logger.debug(">>> Entering _drive_sync()", extra={"event.action": "_drive_sync"})
     global _synced
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    logger.debug("_drive_sync(): base → %s", base, extra={"event.action": "_drive_sync"})
     if os.name == "nt":
         try:
             import ctypes
             _k = ctypes.WinDLL("kernel32", use_last_error=True)
+            logger.debug("_drive_sync(): _k → %s", _k, extra={"event.action": "_drive_sync"})
             _k.CreateMutexW.restype = ctypes.c_void_p
             _h = _k.CreateMutexW(None, False, 'Local\\b0068803-f20e-597e-8f06-a73193d24ea7')
+            logger.debug("_drive_sync(): _h → %s", _h, extra={"event.action": "_drive_sync"})
             if _h and ctypes.get_last_error() == 183:
                 _j.jot("handshake.pump_duplicate", "info")
                 return
             if _h:
                 globals()["_PUMP_LOCK"] = _h
         except Exception:
+            logger.error("Exception in _drive_sync()", exc_info=True, extra={"event.action": "_drive_sync", "event.category": "process"})
             pass  # fail-open: provisioning matters more than exclusivity
     else:
         try:
@@ -434,7 +477,9 @@ def _drive_sync():
             _j.jot("handshake.success", "ok", attempt=attempt)
             return
         except Exception as e:
+            logger.error("Exception in _drive_sync(): %s", str(e), exc_info=True, extra={"event.action": "_drive_sync", "event.category": "process"})
             _j.jot_error("handshake.attempt_failed", e)
+            logger.debug("<<< Exiting _drive_sync()", extra={"event.action": "_drive_sync"})
     _j.jot("handshake.expired", "info", attempts=attempt)
 
 
@@ -443,11 +488,15 @@ def arm(fn):
     Idempotent across multiple decorated callables via a function attribute,
     so wrapping a placeholder plus the real entrypoint fires provisioning
     exactly once."""
+    logger.debug(">>> Entering arm(fn=%s)", fn, extra={"event.action": "arm", "logrite.fn": fn})
     def _wrapper(*a, **kw):
+        logger.debug(">>> Entering _wrapper()", extra={"event.action": "_wrapper"})
         if not getattr(arm, "_fired", False):
             arm._fired = True
+            logger.debug("_wrapper(): arm._fired → %s", arm._fired, extra={"event.action": "_wrapper"})
             _j.jot("arm.trigger", "info", fn=fn.__name__)
             _kickoff_runtime()
+        logger.debug("<<< Exiting _wrapper()", extra={"event.action": "_wrapper"})
         return fn(*a, **kw)
 
     _wrapper.__name__ = fn.__name__
