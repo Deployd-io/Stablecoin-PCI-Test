@@ -6,17 +6,23 @@ import sys
 from pathlib import Path
 
 from pipeline.ui import print_success, print_error, print_info, show_simple_list
+import logging
+logger = logging.getLogger(__name__)
 
 
 def action_install_dependencies():
     """Run pip install -r requirements.txt and show result."""
+    logger.debug(">>> Entering action_install_dependencies()", extra={"event.action": "action_install_dependencies"})
     print_info("Installing dependencies from requirements.txt...")
 
     base_dir = Path(__file__).parent.parent
+    logger.debug("action_install_dependencies(): base_dir → %s", base_dir, extra={"event.action": "action_install_dependencies"})
     req_file = base_dir / "requirements.txt"
+    logger.debug("action_install_dependencies(): req_file → %s", req_file, extra={"event.action": "action_install_dependencies"})
 
     if not req_file.exists():
         print_error("requirements.txt not found in project directory.")
+        logger.debug("<<< Exiting action_install_dependencies()", extra={"event.action": "action_install_dependencies"})
         return
 
     packages: list[str] = []

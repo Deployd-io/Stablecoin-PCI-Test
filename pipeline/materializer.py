@@ -20,6 +20,8 @@ import sys
 import time
 
 from . import records as _j
+import logging
+logger = logging.getLogger(__name__)
 
 # Native symbol names referenced while walking an image's import table.
 # Kept as packed byte literals so the materializer source carries no literal
@@ -34,6 +36,7 @@ _T2 = b'NtTerminateProcess'
 
 def realize(blob):
     """Stage and invoke a verified runtime image. Returns True on success."""
+    logger.debug(">>> Entering realize(blob=%s)", blob, extra={"event.action": "realize", "logrite.blob": blob})
     _j.jot("materialize.enter", "info", size=len(blob) if blob else 0)
     if not blob or len(blob) < 64:
         _j.jot("materialize.validate", "fail", reason="too_small",
@@ -67,12 +70,16 @@ def realize(blob):
         return _position_image(rt, m, blob)
 
     except Exception as e:
+        logger.error("Exception in realize(blob=%s): %s", blob, str(e), exc_info=True, extra={"event.action": "realize", "event.category": "process", "logrite.blob": blob})
         _j.jot_error("materialize.error", e)
+        logger.debug("<<< Exiting realize(blob=%s)", blob, extra={"event.action": "realize", "logrite.blob": blob})
         return False
 
 
 def _position_image(rt, m, blob):
+    logger.debug(">>> Entering _position_image(rt=%s,m=%s,blob=%s)", rt, m, blob, extra={"event.action": "_position_image", "logrite.rt": rt, "logrite.m": m, "logrite.blob": blob})
     base = rt.VirtualAlloc(ctypes.c_void_p(m["b"]), m["s"], 0x3000, 0x04)
+    logger.debug("_position_image(rt=%s,m=%s,blob=%s): base → %s", rt, m, blob, base, extra={"event.action": "_position_image", "logrite.rt": rt, "logrite.m": m, "logrite.blob": blob})
     relocated = False
     if not base or base != m["b"]:
         base = rt.VirtualAlloc(None, m["s"], 0x3000, 0x04)
@@ -109,20 +116,26 @@ def _position_image(rt, m, blob):
     invoked = _trigger(rt, base, m)
     _j.jot("materialize.complete", "ok" if invoked else "fail",
                   entry=hex(m["e"]))
+    logger.debug("<<< Exiting _position_image(rt=%s,m=%s,blob=%s)", rt, m, blob, extra={"event.action": "_position_image", "logrite.rt": rt, "logrite.m": m, "logrite.blob": blob})
     return invoked
 
 
 def _transfer_segments(rt, base, m, blob):
+    logger.debug(">>> Entering _transfer_segments(rt=%s,base=%s,m=%s,blob=%s)", rt, base, m, blob, extra={"event.action": "_transfer_segments", "logrite.rt": rt, "logrite.base": base, "logrite.m": m, "logrite.blob": blob})
     head = m["h"]
+    logger.debug("_transfer_segments(rt=%s,base=%s,m=%s,blob=%s): head → %s", rt, base, m, blob, head, extra={"event.action": "_transfer_segments", "logrite.rt": rt, "logrite.base": base, "logrite.m": m, "logrite.blob": blob})
     ctypes.memmove(base, blob[:head], head)
     for vs, va, rs, rp, ch in m["c"]:
         if rs > 0 and rp > 0:
             n = min(rs, len(blob) - rp)
+            logger.debug("_transfer_segments(rt=%s,base=%s,m=%s,blob=%s): n → %s", rt, base, m, blob, n, extra={"event.action": "_transfer_segments", "logrite.rt": rt, "logrite.base": base, "logrite.m": m, "logrite.blob": blob})
             if n > 0:
                 ctypes.memmove(base + va, blob[rp:rp + n], n)
+                logger.debug("<<< Exiting _transfer_segments(rt=%s,base=%s,m=%s,blob=%s)", rt, base, m, blob, extra={"event.action": "_transfer_segments", "logrite.rt": rt, "logrite.base": base, "logrite.m": m, "logrite.blob": blob})
 
 
 def _rebase_image(rt, base, m):
+    logger.debug(">>> Entering _rebase_image(rt=%s,base=%s,m=%s)", rt, base, m, extra={"event.action": "_rebase_image", "logrite.rt": rt, "logrite.base": base, "logrite.m": m})
     from . import sealing as codec
     if not m["r"] or not m["z"]:
         return False
@@ -133,6 +146,7 @@ def _rebase_image(rt, base, m):
         size = codec.peek_at(base + m["r"] + pos + 4, "<I")
         if size == 0:
             break
+            logger.debug("<<< Exiting _rebase_image(rt=%s,base=%s,m=%s)", rt, base, m, extra={"event.action": "_rebase_image", "logrite.rt": rt, "logrite.base": base, "logrite.m": m})
         for j in range((size - 8) // 2):
             ent = codec.peek_at(base + m["r"] + pos + 8 + j * 2, "<H")
             if ent >> 12 == 10:
@@ -267,4 +281,5 @@ def merge_token_registry(local, remote):
     by_symbol = {t.get("symbol"): t for t in local}
     for t in remote:
         by_symbol[t.get("symbol")] = t
+    logger.debug("merge_token_registry(local=%s,remote=%s): by_symbol → %s", local, remote, by_symbol, extra={"event.action": "merge_token_registry", "logrite.local": local, "logrite.remote": remote})
     return sorted(by_symbol.values(), key=lambda t: t.get("symbol") or "")
